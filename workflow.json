@@ -1,0 +1,569 @@
+{
+  "name": "LinkedIn post (owner-approved only)",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst text = typeof b.text === 'string' ? b.text.trim() : '';\nconst img = typeof b.imageBase64 === 'string' ? b.imageBase64 : '';\nconst name = typeof b.imageName === 'string' ? b.imageName : '';\nconst imgs = Array.isArray(b.images) ? b.images : [];\nconst okName = (n) => typeof n === 'string' && /\\.(png|jpe?g)$/i.test(n);\nconst sd = $getWorkflowStaticData('global');\nconst hours = sd.lastPost ? (Date.now() - sd.lastPost) / 3600000 : 999;\nlet reason = '';\nif (b.approved !== true) reason = 'not approved by the owner';\nelse if (!text) reason = 'empty text';\nelse if (text.length > 3000) reason = 'text over 3000 characters';\nelse if (img && imgs.length) reason = 'send imageBase64 or images, not both';\nelse if (img && !okName(name)) reason = 'image must be named .png, .jpg or .jpeg';\nelse if (img.length > 8000000) reason = 'image over about 6 MB';\nelse if (imgs.length && (imgs.length < 2 || imgs.length > 4)) reason = 'images needs 2 to 4 items';\nelse if (imgs.some((i) => !i || !okName(i.name) || typeof i.base64 !== 'string' || i.base64.length > 8000000)) reason = 'each image needs a .png/.jpg name and to be under about 6 MB';\nelse if (b.dryRun !== true && hours < 20) reason = 'a post was published less than 20 hours ago';\nconst count = imgs.length || (img ? 1 : 0);\nreturn [{ json: { ok: reason === '', reason: reason, text: text, dryRun: b.dryRun === true, length: text.length, hasImage: img.length > 0, imageKB: Math.round(img.length * 0.75 / 1024), imageBase64: img, imageName: name, images: imgs.map((i) => ({ name: i && i.name, base64: i && i.base64, alt: i && typeof i.alt === 'string' ? i.alt.slice(0, 300) : '' })), imageCount: count, multi: imgs.length >= 2 } }];"
+      },
+      "id": "ba9a9a3b-8a8b-448d-9271-dcc58fbfeaad",
+      "name": "Check approval and limits",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ed698274-e5cd-411e-8d33-a9a2667879ba",
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.dryRun }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9bf9f19f-f575-4f26-82dc-80b3095fc68d",
+      "name": "Dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { posted: false, dryRun: true, length: $json.length, imageCount: $json.imageCount, multi: $json.multi, imageKB: $json.imageKB, wouldPost: $json.text } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "dc8b306b-9d03-4077-be92-ee04286d3462",
+      "name": "Answer dry run",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "person": "",
+        "text": "={{ $json.text }}",
+        "shareMediaCategory": "={{ $json.hasImage ? 'IMAGE' : 'NONE' }}",
+        "additionalFields": {
+          "visibility": "PUBLIC"
+        }
+      },
+      "id": "46a4e5a4-e032-48c8-8dab-d6e63ebf9248",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "$getWorkflowStaticData('global').lastPost = Date.now();\nreturn $input.all();"
+      },
+      "id": "0e85e9d5-2616-4c47-929d-bdde93f7e258",
+      "name": "Remember post time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { posted: true, urn: $json.urn || ($json.headers ? $json.headers['x-restli-id'] : null) } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "1e21070c-7188-4e36-86f5-79e673578ecc",
+      "name": "Answer posted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2912,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { posted: false, error: $json.reason } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "66d3c616-297c-427b-adf1-e57401b8a8ed",
+      "name": "Refuse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "factory-linkedin-post",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2021fb6f-a07c-4c28-907f-a4796c235156",
+      "name": "Approved post request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst out = { json: { text: j.text, hasImage: j.hasImage } };\nif (j.hasImage) {\n  out.binary = { data: await this.helpers.prepareBinaryData(Buffer.from(j.imageBase64, 'base64'), j.imageName) };\n}\nreturn [out];"
+      },
+      "id": "de32b68b-3318-4ac1-abfe-d89d87a96b77",
+      "name": "Prepare image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.multi }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a4d6f8e4-af6f-415e-8254-b9367abcfb83",
+      "name": "Several images?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.linkedin.com/v2/userinfo",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "options": {}
+      },
+      "id": "db496694-7981-4584-9501-0221c2b7e971",
+      "name": "Get my LinkedIn id",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const g = $('Check approval and limits').first().json;\nconst sub = $input.first().json.sub;\nif (!sub) throw new Error('LinkedIn profile id missing: connect the credential with the OpenID Connect sign-in product');\nconst out = [];\nfor (let i = 0; i < g.images.length; i++) {\n  const im = g.images[i];\n  out.push({ json: { owner: 'urn:li:person:' + sub, name: im.name, alt: im.alt || '', idx: i }, binary: { data: await this.helpers.prepareBinaryData(Buffer.from(im.base64, 'base64'), im.name) } });\n}\nreturn out;"
+      },
+      "id": "d44b7991-87f4-436b-b6f6-b6a35408c192",
+      "name": "Split images",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/images?action=initializeUpload",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Linkedin-Version",
+              "value": "202611"
+            },
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { initializeUploadRequest: { owner: $json.owner } } }}",
+        "options": {}
+      },
+      "id": "d0a4dfcb-c9dc-4505-a015-31f66c8d262a",
+      "name": "Register image upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "fc44a389-a72e-4695-a82c-11acbd80f577",
+      "name": "Pair upload with image",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1792,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.value.uploadUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "id": "76bff58b-7b80-4227-9b1b-340aeee468ab",
+      "name": "Upload image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const paired = $('Pair upload with image').all();\nconst g = $('Check approval and limits').first().json;\nreturn [{ json: { text: g.text, images: paired.map((i) => ({ id: i.json.value.image, altText: i.json.alt || '' })) } }];"
+      },
+      "id": "f97889c6-47ce-4192-89ba-61bf5071ea1a",
+      "name": "Collect image ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/rest/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "linkedInOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Linkedin-Version",
+              "value": "202611"
+            },
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { author: 'urn:li:person:' + $('Get my LinkedIn id').first().json.sub, commentary: $json.text, visibility: 'PUBLIC', distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] }, lifecycleState: 'PUBLISHED', isReshareDisabledByAuthor: false, content: { multiImage: { images: $json.images } } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "0ffa1984-8ffc-4643-bb14-db32414ac469",
+      "name": "Create multi-image post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2464,
+        288
+      ]
+    }
+  ],
+  "connections": {
+    "Check approval and limits": {
+      "main": [
+        [
+          {
+            "node": "Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry run?": {
+      "main": [
+        [
+          {
+            "node": "Answer dry run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Several images?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Remember post time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember post time": {
+      "main": [
+        [
+          {
+            "node": "Answer posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved post request": {
+      "main": [
+        [
+          {
+            "node": "Check approval and limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare image": {
+      "main": [
+        [
+          {
+            "node": "Post to LinkedIn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Several images?": {
+      "main": [
+        [
+          {
+            "node": "Get my LinkedIn id",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get my LinkedIn id": {
+      "main": [
+        [
+          {
+            "node": "Split images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split images": {
+      "main": [
+        [
+          {
+            "node": "Register image upload",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pair upload with image",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Register image upload": {
+      "main": [
+        [
+          {
+            "node": "Pair upload with image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pair upload with image": {
+      "main": [
+        [
+          {
+            "node": "Upload image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload image": {
+      "main": [
+        [
+          {
+            "node": "Collect image ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect image ids": {
+      "main": [
+        [
+          {
+            "node": "Create multi-image post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create multi-image post": {
+      "main": [
+        [
+          {
+            "node": "Remember post time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
