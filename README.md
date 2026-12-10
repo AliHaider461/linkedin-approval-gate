@@ -2,6 +2,8 @@
 
 An n8n workflow that posts to your personal LinkedIn feed, but only when a request passes a set of checks. It is the last step of an AI-assisted posting setup: a person (or an agent acting for them) approves the exact text, and this workflow refuses anything that is not explicitly approved.
 
+Part of my [Hybrid Factory](https://github.com/AliHaider461/hybrid-factory), a multi-agent build system: Hermes controls and gates the work, Claude Code builds it. This workflow is the last gate before anything reaches LinkedIn. More of my work: [github.com/AliHaider461](https://github.com/AliHaider461).
+
 Status: the gate, the dry-run branch and the routing are tested. Real LinkedIn posting, the image upload path and the `Linkedin-Version: 202611` header have not been verified against LinkedIn yet. Treat the first real post as the test.
 
 ## What it does
